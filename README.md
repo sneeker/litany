@@ -29,3 +29,19 @@ make -B _build/Target.vo
 
 The block argument denotes a singleton while the lambda result contains every total function graph over the domain whose outputs are allowed by the body
 
+### Translation validation
+
+`litany-opt` registers MLIR's canonicaliser and CSE, marks every Timbda-0 operation pure and folds `fail` through range, application and choice, but none of that C++ is trusted. `litany --validate` checks each optimised module against its source by translation validation, after George Necula's Translation Validation for an Optimizing Compiler (PLDI 2000). It rebuilds every SSA value as a term whose lambda arguments are levels, applies the same folds as it goes and compares the two results structurally. Here CSE merges `int x | int x`, the canonicaliser removes `:fail` and the second `7`, and 17 operations become 6:
+
+```sh
+_build/litany examples/Redundant.tim | _build/litany-opt --canonicalize --cse --canonicalize > /tmp/redundant.mlir
+_build/litany --validate examples/Redundant.tim /tmp/redundant.mlir
+```
+
+Swapping the operands of the remaining `timbda.apply` still passes the MLIR verifier, but validation rejects it:
+
+```sh
+sed 's/"timbda.apply"(%0, %arg0)/"timbda.apply"(%arg0, %0)/' /tmp/redundant.mlir > /tmp/swapped.mlir
+_build/litany --validate examples/Redundant.tim /tmp/swapped.mlir
+```
+
