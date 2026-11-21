@@ -1,8 +1,8 @@
 # litany
 
-An MLIR dialect for Timbda-0, the calculus in [Figure 19 of the OPLSS 2026 Verse notes](https://www.cs.uoregon.edu/research/summerschool/summer26/_lectures/SPJ_Verse-figures.pdf#page=15) with continuation passing SSA construction proved in Rocq and extracted to OCaml
+An MLIR dialect for Timbda-0, the calculus in [Figure 19 of the OPLSS 2026 Verse notes](https://www.cs.uoregon.edu/research/summerschool/summer26/_lectures/SPJ_Verse-figures.pdf#page=15), with continuation passing SSA construction proved in Rocq and extracted to OCaml
 
-Build with Rocq 9.2 and its standard library, OCaml 5.5, and LLVM/MLIR 19 with TableGen, headers and shared libraries:
+Build with Rocq 9.2, OCaml 5.5 and LLVM/MLIR 19:
 
 ```sh
 make MLIR=/usr/lib/llvm-19
@@ -11,7 +11,7 @@ make check MLIR=/usr/lib/llvm-19
 
 ### Example
 
-The compiler gives each lambda an MLIR region and represents its parameter as a block argument of type `!timbda.set`. In this example, the outer argument feeds the inner domain through `timbda.choice` and appears again as a capture in the inner body. The negative literal comes through as `si66`:
+Each lambda becomes an MLIR region with its parameter as a block argument, as this example shows:
 
 <div align="center">
 
@@ -25,7 +25,31 @@ _build/litany examples/Showcase.tim | _build/litany-opt
 make -B _build/Target.vo
 ```
 
-`int` is the identity graph on ℤ, so `:int` gives the integers. More generally `:e` takes the range of a graph expression, `f x` applies a graph, `e | e` takes the union, and `fail` gives the empty set. Write `lambda (x := domain). body` with `λ` and `\` as alternate spellings. Range binds tightest then left associative application and then choice
+| Syntax | Meaning |
+| --- | --- |
+| `int` | Identity graph on ℤ |
+| `:e` | Range of a graph |
+| `f x` | Application |
+| `e \| e` | Choice |
+| `fail` | Empty set |
+| `lambda (x := domain). body` | Lambda, also written `λ` or `\` |
 
-The block argument denotes a singleton while the lambda result contains every total function graph over the domain whose outputs are allowed by the body
+Range binds tightest, then left associative application, then choice
 
+### Translation validation
+
+`litany --validate` checks canonicalised and CSE'd modules against their source, after Necula's Translation Validation for an Optimizing Compiler (PLDI 2000), so the C++ folds need no trust
+
+Here 17 operations become 6:
+
+```sh
+_build/litany examples/Redundant.tim | _build/litany-opt --canonicalize --cse --canonicalize > /tmp/redundant.mlir
+_build/litany --validate examples/Redundant.tim /tmp/redundant.mlir
+```
+
+Swapping the operands still passes the MLIR verifier, but validation rejects it:
+
+```sh
+sed 's/"timbda.apply"(%0, %arg0)/"timbda.apply"(%arg0, %0)/' /tmp/redundant.mlir > /tmp/swapped.mlir
+_build/litany --validate examples/Redundant.tim /tmp/swapped.mlir
+```
